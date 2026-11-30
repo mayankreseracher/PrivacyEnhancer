@@ -1,9 +1,9 @@
 Name:           trackercontrol
-Version:        1.0.0
+Version:        1.2.1
 Release:        1%{?dist}
 Summary:        Sovereign Desktop Privacy Guard, Multi-Tunnel WireGuard & Orbot Tor Firewall
 License:        MIT
-URL:            https://github.com/TrackerControl/trackercontrol-pc
+URL:            https://github.com/mayankreseracher/PrivacyEnhancer
 Source0:        trackercontrol-v%{version}-linux-x86_64.tar.gz
 
 Requires:       wireguard-tools, iptables

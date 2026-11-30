@@ -9,12 +9,12 @@
 
 TrackerControl on Android popularized per-app tracker visibility and blocking using local VPN loopback. However, desktop computers are an even larger surveillance blindspot: desktop applications continue to leak telemetry, tracking SDKs, OS diagnostics, and ad-tech data without app-level visibility. TrackerControl PC bridges that gap by combining process attribution, DNS sinkholing, firewall enforcement, app discovery, and live network telemetry in one privacy-first desktop control plane.
 
-### Recent fixes and improvements
+### Recent Fixes and Improvements (`v1.2.1`)
 
-- DNS sinkhole events now attempt to attribute each request to the originating process PID, name, and executable path when socket visibility is available.
-- ProcessMonitor includes an endpoint-matching helper for local DNS sockets so the proxy can correlate `client_ip:client_port` back to the app that made the request.
-- Fallback behavior is graceful: if permissions are restricted or socket data is unavailable, events remain safe and do not crash the proxy.
-- System DNS reconfiguration remains best-effort and still requires elevated privileges on Linux and macOS for full OS-wide DNS coverage.
+- **Pure Desktop Architecture (Zero Localhost)**: Native `pywebview` window renders `frontend/index.html` over `file://` and communicates in-memory via `DesktopBridge` (direct ASGI) with zero TCP/HTTP ports opened by default.
+- **GlassWire-Style Split Service & Tray Persistence**: Background service mode (`--service` / `--minimized`) runs DNS sinkhole, firewall enforcement, and WireGuard tunnels continuously in the background while serving on-demand desktop UI windows (`--ui-client`) over OS-native Win32 Named Pipes (`AF_PIPE`) or Unix Domain Sockets (`AF_UNIX`).
+- **Hardened Firewall Kill Switches & Encrypted DNS**: Windows (`netsh`) kill switch carves out configured VPN endpoints; Linux enforces VPN interface restriction before `ESTABLISHED,RELATED` and mandates IPv6 parity; macOS configures `pfctl` anchors; encrypted DoH/DoT DNS includes fail-closed leak protection.
+- **Process & DNS Attribution**: Local socket-to-PID/executable correlation with graceful fallback under restricted permissions.
 
 ---
 
@@ -44,16 +44,16 @@ Official pre-built desktop releases with bundled Python runtime, threat database
 
 | OS / Distribution | Package Type | Direct Download Link | Description |
 |---|---|---|---|
-| Windows 10 / 11 | Standalone Executable | [TrackerControl-PC.exe](https://github.com/mayankreseracher/PrivacyEnhancer/releases) | Single-file portable desktop app |
-| Windows 10 / 11 | Release ZIP | [TrackerControl-PC-Windows-x64.zip](https://github.com/mayankreseracher/PrivacyEnhancer/releases) | Portable ZIP bundle |
-| macOS (Apple Silicon & Intel) | Native Disk Image (.dmg) | [TrackerControl-v1.0.0-macOS.dmg](https://github.com/mayankreseracher/PrivacyEnhancer/releases) | Native desktop app image |
-| macOS (Apple Silicon & Intel) | App Bundle Archive | [TrackerControl-v1.0.0-macOS-universal.tar.gz](https://github.com/mayankreseracher/PrivacyEnhancer/releases) | Portable archive |
-| macOS (Apple Silicon & Intel) | Universal Release ZIP | [TrackerControl-v1.0.0-macOS-universal.zip](https://github.com/mayankreseracher/PrivacyEnhancer/releases) | ZIP release |
+| Windows 10 / 11 | Standalone Executable | [TrackerControl-PC.exe](https://github.com/mayankreseracher/PrivacyEnhancer/releases/tag/v1.2.1) | Single-file portable desktop app |
+| Windows 10 / 11 | Release ZIP | [TrackerControl-PC-Windows-x64.zip](https://github.com/mayankreseracher/PrivacyEnhancer/releases/tag/v1.2.1) | Portable ZIP bundle |
+| macOS (Apple Silicon & Intel) | Native Disk Image (.dmg) | [TrackerControl-v1.2.1-macOS.dmg](https://github.com/mayankreseracher/PrivacyEnhancer/releases/tag/v1.2.1) | Native desktop app image |
+| macOS (Apple Silicon & Intel) | App Bundle Archive | [TrackerControl-v1.2.1-macOS-universal.tar.gz](https://github.com/mayankreseracher/PrivacyEnhancer/releases/tag/v1.2.1) | Portable archive |
+| macOS (Apple Silicon & Intel) | Universal Release ZIP | [TrackerControl-v1.2.1-macOS-universal.zip](https://github.com/mayankreseracher/PrivacyEnhancer/releases/tag/v1.2.1) | ZIP release |
 | macOS (Homebrew) | Homebrew Cask | [`packaging/macos/trackercontrol.rb`](packaging/macos/trackercontrol.rb) | `brew install --cask trackercontrol.rb` |
-| Debian / Ubuntu / Mint | Native `.deb` | [trackercontrol_1.0.0_amd64.deb](https://github.com/mayankreseracher/PrivacyEnhancer/releases) | Debian package |
-| Fedora / RHEL / openSUSE | Native `.rpm` | [trackercontrol-1.0.0-1.x86_64.rpm](https://github.com/mayankreseracher/PrivacyEnhancer/releases) | RPM package |
-| Universal Linux | Standalone Binary | [trackercontrol-linux](https://github.com/mayankreseracher/PrivacyEnhancer/releases) | Native 64-bit ELF binary |
-| Universal Linux | Portable Tarball | [trackercontrol-v1.0.0-linux-x86_64.tar.gz](https://github.com/mayankreseracher/PrivacyEnhancer/releases) | Portable Linux bundle |
+| Debian / Ubuntu / Mint | Native `.deb` | [trackercontrol_1.2.1_amd64.deb](https://github.com/mayankreseracher/PrivacyEnhancer/releases/tag/v1.2.1) | Debian package |
+| Fedora / RHEL / openSUSE | Native `.rpm` | [trackercontrol-1.2.1-1.x86_64.rpm](https://github.com/mayankreseracher/PrivacyEnhancer/releases/tag/v1.2.1) | RPM package |
+| Universal Linux | Standalone Binary | [trackercontrol-linux](https://github.com/mayankreseracher/PrivacyEnhancer/releases/tag/v1.2.1) | Native 64-bit ELF binary |
+| Universal Linux | Portable Tarball | [trackercontrol-v1.2.1-linux-x86_64.tar.gz](https://github.com/mayankreseracher/PrivacyEnhancer/releases/tag/v1.2.1) | Portable Linux bundle |
 | Arch Linux / Manjaro | PKGBUILD | [`packaging/arch/PKGBUILD`](packaging/arch/PKGBUILD) | AUR / Arch build recipe |
 | Fedora / RHEL / openSUSE | RPM Spec | [`packaging/rpm/trackercontrol.spec`](packaging/rpm/trackercontrol.spec) | RPM packaging spec |
 
@@ -66,11 +66,11 @@ Official pre-built desktop releases with bundled Python runtime, threat database
 | Process Attribution | Windows sockets + `psutil` + PID/exe mapping | BSD socket inspection + `psutil` | `/proc` socket checks + `psutil` |
 | DNS Attribution | Local socket -> PID / exe lookup | Local socket -> PID / exe lookup | Local socket -> PID / exe lookup |
 | App Discovery | Windows Registry & `%LocalAppData%\Programs` | `/Applications`, `/System/Applications` & `Info.plist` | Freedesktop `.desktop`, Flatpak, Snap, `/usr/bin` |
-| Firewall Engine | Windows Advanced Firewall (`netsh`) | BSD Packet Filter (`pfctl` anchors) + `socketfilterfw` | `iptables`, `nftables`, `ufw`, `firewalld` |
+| Firewall Engine | Windows Advanced Firewall (`netsh`) | BSD Packet Filter (`pfctl` anchors) + `socketfilterfw` | `iptables`, `ip6tables`, `nftables`, `ufw`, `firewalld` |
 | OS Privacy Debloater | DiagTrack, dmwappushservice, Advertising ID | CrashReporter, Personalized Ads, Siri suggestions, `analyticsd` | `whoopsie`, `apport`, `popcon`, `ubuntu-report`, `abrt` |
 | WireGuard VPN | Wintun / WireGuard Windows Service | `wg-quick` with `utun` virtual interfaces | Standard `wg-quick` & kernel module |
 | Orbot / Tor | Local SOCKS5 (`9050`) + ControlPort (`9051`) | Native Tor daemon / SOCKS5 + ControlPort | Native Tor daemon / SOCKS5 + ControlPort |
-| Desktop GUI | Native Window (pywebview) + Web Dashboard | Native Window (pywebview Cocoa) + Web Dashboard | Native Window (pywebview WebKit) + Web Dashboard |
+| Desktop GUI & IPC | Native WebView2 (`file://`) + Named Pipe (`AF_PIPE`) | Native WebKit Cocoa (`file://`) + Domain Socket (`AF_UNIX`) | Native WebKitGTK (`file://`) + Domain Socket (`AF_UNIX`) |
 
 ---
 
@@ -109,7 +109,7 @@ Official pre-built desktop releases with bundled Python runtime, threat database
 
 1. Portable Bundle Launch:
    ```bash
-   tar -xzf dist/macos/TrackerControl-v1.0.0-macOS-universal.tar.gz
+   tar -xzf dist/macos/TrackerControl-v1.2.1-macOS-universal.tar.gz
    chmod +x run_trackercontrol.sh
    ./run_trackercontrol.sh
    ```
@@ -129,22 +129,22 @@ Official pre-built desktop releases with bundled Python runtime, threat database
 
 #### 1. Debian / Ubuntu / Linux Mint / Pop!_OS (`.deb`)
 ```bash
-sudo dpkg -i dist/linux/trackercontrol_1.0.0_amd64.deb
+sudo dpkg -i dist/linux/trackercontrol_1.2.1_amd64.deb
 sudo trackercontrol
 ```
 
 #### 2. Fedora / RHEL / openSUSE / Rocky Linux (`.rpm`)
 ```bash
-sudo rpm -i dist/linux/trackercontrol-1.0.0-1.x86_64.rpm
+sudo rpm -i dist/linux/trackercontrol-1.2.1-1.x86_64.rpm
 # Or with dnf / zypper:
-sudo dnf install dist/linux/trackercontrol-1.0.0-1.x86_64.rpm
+sudo dnf install dist/linux/trackercontrol-1.2.1-1.x86_64.rpm
 sudo trackercontrol
 ```
 
 #### 3. Universal Standalone Tarball (Any Linux Distro)
 ```bash
-tar -xzf dist/linux/trackercontrol-v1.0.0-linux-x86_64.tar.gz
-cd trackercontrol-1.0.0
+tar -xzf dist/linux/trackercontrol-v1.2.1-linux-x86_64.tar.gz
+cd trackercontrol-1.2.1
 sudo ./install.sh
 ```
 
@@ -159,10 +159,17 @@ sudo ./dist/linux/trackercontrol-linux
 
 ---
 
-### 🌐 Open the Desktop Control Center
+### 🖥️ Pure Desktop Application Modes (Zero Localhost)
 
-TrackerControl PC launches directly in a native desktop window (via `pywebview`) or at `http://localhost:8000` in any web browser:
+TrackerControl PC runs as a **pure desktop application** using `pywebview` (`file://`), in-process ASGI (`DesktopBridge`), and OS-native Named Pipes / Unix Domain Sockets (`DesktopIPCServer`) with **no localhost HTTP ports opened by default**:
 
+- **Default Desktop Launch** (`python main.py` or `TrackerControl-PC.exe`): Opens the native desktop window with persistent system tray background protection (closing the window minimizes to tray while DNS sinkhole, firewall rules, and VPN tunnels stay active).
+- **Background Service Mode** (`--service` / `--daemon` / `--minimized`): Runs silently in the background with system tray controls and serves UI clients over Named Pipe / Unix Domain Socket.
+- **Detached UI Client** (`--ui-client`): Launches a lightweight pure-desktop window attached to an already-running `--service` instance over IPC.
+- **Explicit Browser Mode** (`--browser` / `--headless`): Optional CLI-only web dashboard on authenticated loopback `127.0.0.1:8000` (never used unless explicitly requested).
+- **Emergency DNS Recovery** (`--restore-dns`): Immediately restores host DHCP/OS DNS adapters and exits.
+
+Control Center capabilities:
 * 📈 Live Network Graph: Monitor real-time upload and download bandwidth curves, inspect peak transfer rates, and see exact moments where privacy threats were dropped.
 * 🚨 Security Alerts Feed: Review background network attempts by unfamiliar software, verify newly running executables, and shield them with one click.
 * 🛰️ Live Tracker Radar: Sub-second waterfall of all outbound sockets, process attribution, categories, and block status.
@@ -180,7 +187,11 @@ PrivacyEnhancer/
 │   └── workflows/
 ├── backend/
 │   ├── app_discovery.py
+│   ├── autostart_service.py
+│   ├── credential_vault.py
 │   ├── database.py
+│   ├── desktop_bridge.py
+│   ├── desktop_ipc.py
 │   ├── dns_proxy.py
 │   ├── engine.py
 │   ├── firewall_enforcer.py
@@ -190,13 +201,20 @@ PrivacyEnhancer/
 │   ├── process_monitor.py
 │   ├── proton_service.py
 │   ├── server.py
+│   ├── socks5_gateway.py
 │   ├── tracker_intelligence.py
+│   ├── tray_service.py
+│   ├── updater.py
 │   └── wireguard_manager.py
 ├── data/
+│   ├── app_vpn_bindings.json
 │   ├── companies.json
+│   ├── port_forwarding.json
 │   ├── trackers.json
-│   └── windows_telemetry.json
-├── dist/
+│   ├── windows_telemetry.json
+│   └── wireguard_tunnels.json
+├── docs/
+│   └── SECURITY_AUDIT.md
 ├── frontend/
 │   ├── app.js
 │   ├── index.html
@@ -204,7 +222,10 @@ PrivacyEnhancer/
 ├── packaging/
 │   ├── arch/
 │   ├── macos/
-│   └── rpm/
+│   ├── rpm/
+│   ├── package_linux_releases.sh
+│   ├── package_windows.py
+│   └── publish_github_release.py
 ├── .gitignore
 ├── CONTRIBUTING.md
 ├── LICENSE
@@ -218,8 +239,7 @@ PrivacyEnhancer/
 ├── start_trackercontrol.bat
 ├── start_trackercontrol.sh
 ├── start_trackercontrol_mac.sh
-├── trackercontrol.service
-└── TrackerControl-PC.exe   # optional local build artifact
+└── trackercontrol.service
 ```
 
 ---

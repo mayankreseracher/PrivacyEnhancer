@@ -73,5 +73,5 @@ pip install -q -r requirements.txt || {
     echo -e "${RED}[!] Failed to install dependencies. Please run 'pip install -r requirements.txt' manually.${RESET}"
 }
 
-echo -e "\n${GREEN}[+] Launching TrackerControl PC server on http://localhost:8000...${RESET}"
+echo -e "\n${GREEN}[+] Launching TrackerControl PC Pure Desktop Suite (Zero-Localhost IPC)...${RESET}"
 exec python3 main.py "$@"

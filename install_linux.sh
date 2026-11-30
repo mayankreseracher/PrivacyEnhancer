@@ -63,7 +63,7 @@ After=network.target network-online.target
 Type=simple
 User=root
 WorkingDirectory=${INSTALL_DIR}
-ExecStart=${INSTALL_DIR}/.venv/bin/python3 ${INSTALL_DIR}/main.py
+ExecStart=${INSTALL_DIR}/.venv/bin/python3 ${INSTALL_DIR}/main.py --service
 Restart=always
 RestartSec=5
 LimitNOFILE=65535
@@ -82,6 +82,7 @@ fi
 echo -e "\n${GREEN}${BOLD}========================================================================${RESET}"
 echo -e "${GREEN}${BOLD}  ✓ TRACKERCONTROL PC INSTALLED SUCCESSFULLY!${RESET}"
 echo -e "${GREEN}${BOLD}========================================================================${RESET}"
-echo -e "  Dashboard URL:  ${CYAN}http://localhost:8000${RESET}"
+echo -e "  Architecture:   ${CYAN}Zero-Localhost Pure Desktop Service (Unix Domain Socket IPC)${RESET}"
+echo -e "  Desktop UI:     ${CYAN}${INSTALL_DIR}/.venv/bin/python3 ${INSTALL_DIR}/main.py --ui-client${RESET}"
 echo -e "  To manage:      ${CYAN}sudo systemctl [status|restart|stop] trackercontrol${RESET}"
 echo -e "  Standalone run: ${CYAN}cd ${INSTALL_DIR} && sudo ./start_trackercontrol.sh${RESET}\n"

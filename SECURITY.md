@@ -27,7 +27,7 @@ Please do not report security vulnerabilities through public GitHub issues or pu
 
 | Threat Category | Potential Vector | TrackerControl PC Defense |
 | :--- | :--- | :--- |
-| **Spoofing** | Rogue processes spoofing DNS or API queries | Local loopback binding (`127.0.0.1`), strict CORS whitelisting, origin verification. |
+| **Spoofing** | Rogue processes spoofing DNS or API queries | Zero-localhost in-memory `DesktopBridge` ASGI & Named Pipe / Unix Domain Socket IPC; optional `--browser` mode enforces `127.0.0.1` binding, Host/Origin validation, CSRF headers, and Bearer token auth. |
 | **Tampering** | Modifying saved WireGuard / Proton credentials on disk | Hardware-backed Windows DPAPI / machine-bound AES-GCM encryption at rest with strict file ACLs (`0600`). |
 | **Repudiation** | Untracked network telemetry egress | SQLite append-only connection audit log with process attribution, timestamps, and destination tagging. |
 | **Information Disclosure** | Private keys leaked in API responses or logs | Automatic in-memory masking (`pop("private_key")`), zero plaintext keys sent over REST/WebSockets. |
@@ -89,6 +89,7 @@ A critical failure in a local DNS sinkhole can break internet resolution for the
 
 ## 6. Supply Chain Security & Reproducible Builds
 
+- **SHA256 Update Verification**: Auto-updater (`backend/updater.py`) verifies release asset SHA256 digests against the release `SHA256SUMS` manifest and validates platform filenames before applying updates.
 - **Zero Tracked Binaries**: The Git repository contains 100% source code, tests, and configuration. Pre-compiled binaries (`.exe`, `.deb`, `.rpm`, `.AppImage`, ELF) are prohibited from Git tracking.
 - **Clean-Room CI/CD**: All official releases are compiled from verified source tags using GitHub Actions in clean-room virtualized runners.
 - **Cryptographic Verification (`SHA256SUMS`)**:

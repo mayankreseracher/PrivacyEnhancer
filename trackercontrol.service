@@ -1,13 +1,13 @@
 [Unit]
 Description=TrackerControl PC — Sovereign Desktop Privacy Guard & WireGuard/Orbot Manager
-Documentation=https://github.com/TrackerControl
+Documentation=https://github.com/mayankreseracher/PrivacyEnhancer
 After=network.target network-online.target systemd-resolved.service
 
 [Service]
 Type=simple
 User=root
 WorkingDirectory=%h/trackercontrol-pc
-ExecStart=/usr/bin/python3 main.py
+ExecStart=/usr/bin/python3 main.py --service
 Restart=on-failure
 RestartSec=5
 LimitNOFILE=65535
