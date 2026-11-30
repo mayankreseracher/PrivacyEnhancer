@@ -93,3 +93,8 @@ data/wireguard_configs/*.conf
 !data/wireguard_configs/.gitkeep
 data/tor_data/
 data/tor_bundle/
+data/ipc_session.key
+data/*.sock
+data/updates/
+data/webview2_data/
+trackercontrol.lock

@@ -512,6 +512,17 @@ def run_browser_mode(server_started: bool = False, existing_tray=None):
             cleanup()
 
 
+def _safe_switch_tab_js(tab: Optional[str]) -> Optional[str]:
+    import re
+    import json
+    if not tab or not isinstance(tab, str):
+        return None
+    clean = tab.strip()
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", clean):
+        return None
+    return f"if (window.switchTab) window.switchTab({json.dumps(clean)});"
+
+
 def _get_frontend_file_url() -> str:
     frontend_html = os.path.abspath(PlatformHelper.get_resource_path(os.path.join("frontend", "index.html")))
     return "file:///" + frontend_html.replace("\\", "/")
@@ -548,9 +559,10 @@ def run_ui_client_mode(initial_tab: Optional[str] = None):
     bridge.set_window(window)
 
     def on_loaded():
-        if initial_tab:
+        js = _safe_switch_tab_js(initial_tab)
+        if js:
             try:
-                window.evaluate_js(f"if (window.switchTab) window.switchTab('{initial_tab}');")
+                window.evaluate_js(js)
             except Exception:
                 pass
 
@@ -602,8 +614,9 @@ def run_native_window():
             try:
                 window.show()
                 window.restore()
-                if tab:
-                    window.evaluate_js(f"if (window.switchTab) window.switchTab('{tab}');")
+                js = _safe_switch_tab_js(tab)
+                if js:
+                    window.evaluate_js(js)
                 return
             except Exception:
                 pass

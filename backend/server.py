@@ -843,14 +843,28 @@ async def search_trackers(q: Optional[str] = None, limit: int = 50):
 
 @app.get("/api/export/csv")
 async def export_csv():
+    def _safe_csv_cell(val: Any) -> str:
+        s = "" if val is None else str(val)
+        if s and s[0] in ("=", "+", "-", "@", "\t", "\r"):
+            return "'" + s
+        return s
+
     conns = engine.database.get_recent_connections(limit=1000)
     output = io.StringIO()
     writer = csv.writer(output)
     writer.writerow(["Timestamp", "Process Name", "Domain", "IP", "Port", "Category", "Company", "Risk", "Status", "Block Reason"])
     for c in conns:
         writer.writerow([
-            c["timestamp"], c["process_name"], c["domain"], c["ip"], c["port"],
-            c["category"], c["company"], c["risk"], c["status"], c["block_reason"]
+            _safe_csv_cell(c["timestamp"]),
+            _safe_csv_cell(c["process_name"]),
+            _safe_csv_cell(c["domain"]),
+            _safe_csv_cell(c["ip"]),
+            _safe_csv_cell(c["port"]),
+            _safe_csv_cell(c["category"]),
+            _safe_csv_cell(c["company"]),
+            _safe_csv_cell(c["risk"]),
+            _safe_csv_cell(c["status"]),
+            _safe_csv_cell(c["block_reason"]),
         ])
     return Response(
         content=output.getvalue(),

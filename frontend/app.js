@@ -1078,19 +1078,19 @@ function renderAppMatrix() {
       <div>
         <label style="font-size: 0.75rem; color: var(--text-muted); display: block; margin-bottom: 4px;">GlassWire Firewall & Tracker Policy:</label>
         <div class="app-firewall-buttons">
-          <button class="app-fw-btn ${app.control_mode === 'allow_all' ? 'active-allow' : ''}" onclick="setAppPolicy('${escapeHtml(app.process_name)}', 'allow_all')">
+          <button class="app-fw-btn ${app.control_mode === 'allow_all' ? 'active-allow' : ''}" data-app="${escapeHtml(app.process_name)}" onclick="setAppPolicy(this.dataset.app, 'allow_all')">
             🟢 Allow All
           </button>
-          <button class="app-fw-btn ${app.control_mode === 'block_trackers' ? 'active-trackers' : ''}" onclick="setAppPolicy('${escapeHtml(app.process_name)}', 'block_trackers')">
+          <button class="app-fw-btn ${app.control_mode === 'block_trackers' ? 'active-trackers' : ''}" data-app="${escapeHtml(app.process_name)}" onclick="setAppPolicy(this.dataset.app, 'block_trackers')">
             🛡️ Drop Trackers
           </button>
-          <button class="app-fw-btn ${app.control_mode === 'block_all' ? 'active-block' : ''}" onclick="setAppPolicy('${escapeHtml(app.process_name)}', 'block_all')">
+          <button class="app-fw-btn ${app.control_mode === 'block_all' ? 'active-block' : ''}" data-app="${escapeHtml(app.process_name)}" onclick="setAppPolicy(this.dataset.app, 'block_all')">
             🚫 Firewall App
           </button>
         </div>
         <div style="margin-top: 8px; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 8px;">
           <span style="font-size: 0.72rem; color: var(--text-muted);">VPN Route:</span>
-          <button class="btn-action" style="padding: 3px 8px; font-size: 0.72rem; ${(state.appBindings && state.appBindings[app.process_name.toLowerCase().trim()] && state.appBindings[app.process_name.toLowerCase().trim()].tunnel_id === 'exclude') ? 'background: rgba(255,75,75,0.2); border: 1px solid rgba(255,75,75,0.4); color: #ff6b6b;' : 'background: rgba(255,255,255,0.05);'}" onclick="toggleAppVpnExclusion('${escapeHtml(app.process_name)}')">
+          <button class="btn-action" style="padding: 3px 8px; font-size: 0.72rem; ${(state.appBindings && state.appBindings[app.process_name.toLowerCase().trim()] && state.appBindings[app.process_name.toLowerCase().trim()].tunnel_id === 'exclude') ? 'background: rgba(255,75,75,0.2); border: 1px solid rgba(255,75,75,0.4); color: #ff6b6b;' : 'background: rgba(255,255,255,0.05);'}" data-app="${escapeHtml(app.process_name)}" onclick="toggleAppVpnExclusion(this.dataset.app)">
             ${(state.appBindings && state.appBindings[app.process_name.toLowerCase().trim()] && state.appBindings[app.process_name.toLowerCase().trim()].tunnel_id === 'exclude') ? '🚫 Excluded from VPN' : '⚡ Exclude from VPN'}
           </button>
         </div>
@@ -1503,6 +1503,17 @@ window.startDashboardDataSync = function() {
   loadAutostartStatus();
 };
 
+window.switchTab = function(tabName) {
+  if (!tabName || typeof tabName !== "string") return;
+  const btns = document.querySelectorAll(".tab-btn");
+  for (const btn of btns) {
+    if (btn.getAttribute("data-tab") === tabName) {
+      btn.click();
+      return;
+    }
+  }
+};
+
 document.addEventListener("DOMContentLoaded", () => {
   initNetworkGraph();
   if (!isNativeDesktop || (window.pywebview && window.pywebview.api)) {
@@ -1736,7 +1747,7 @@ async function openAppPicker() {
     renderAppPickerList();
   } catch (err) {
     const list = document.getElementById("appPickerList");
-    if (list) list.innerHTML = `<div style="color: var(--accent-block); text-align: center; padding: 20px;">Error loading installed applications: ${err}</div>`;
+    if (list) list.innerHTML = `<div style="color: var(--accent-block); text-align: center; padding: 20px;">Error loading installed applications: ${escapeHtml(String(err))}</div>`;
   }
 }
 
@@ -1780,13 +1791,9 @@ function renderAppPickerList() {
       ? `<span class="badge" style="background: rgba(0, 229, 255, 0.15); color: var(--accent-cyan); font-size: 0.65rem; padding: 1px 6px;">In Matrix</span>`
       : "";
 
-    const encName = encodeURIComponent(app.name || "");
-    const encProc = encodeURIComponent(app.process_name || "");
-    const encExe = encodeURIComponent(app.exe_path || "");
-
     item.innerHTML = `
       <div class="app-item-info">
-        <div class="app-item-icon">${app.icon || "📦"}</div>
+        <div class="app-item-icon">${escapeHtml(app.icon || "📦")}</div>
         <div class="app-item-text">
           <div class="app-item-title">
             ${escapeHtml(app.name)}
@@ -1802,10 +1809,10 @@ function renderAppPickerList() {
       </div>
 
       <div class="app-item-actions">
-        <button class="btn-action" title="Add to Privacy Matrix with Tracker Shielding" onclick="selectSystemApp(decodeURIComponent('${encName}'), decodeURIComponent('${encProc}'), decodeURIComponent('${encExe}'), 'block_trackers')">
+        <button class="btn-action" title="Add to Privacy Matrix with Tracker Shielding" data-name="${escapeHtml(app.name || '')}" data-proc="${escapeHtml(app.process_name || '')}" data-exe="${escapeHtml(app.exe_path || '')}" onclick="selectSystemApp(this.dataset.name, this.dataset.proc, this.dataset.exe, 'block_trackers')">
           🛡️ Shield Trackers
         </button>
-        <button class="btn-action btn-danger" title="Block this app completely from internet via Windows Firewall" onclick="selectSystemApp(decodeURIComponent('${encName}'), decodeURIComponent('${encProc}'), decodeURIComponent('${encExe}'), 'block_all')">
+        <button class="btn-action btn-danger" title="Block this app completely from internet via Windows Firewall" data-name="${escapeHtml(app.name || '')}" data-proc="${escapeHtml(app.process_name || '')}" data-exe="${escapeHtml(app.exe_path || '')}" onclick="selectSystemApp(this.dataset.name, this.dataset.proc, this.dataset.exe, 'block_all')">
           🛑 Block All
         </button>
       </div>
@@ -2732,7 +2739,8 @@ async function loadNatPmpStatus() {
       badge.style.color = "var(--accent-safe)";
       badge.style.border = "1px solid rgba(0, 255, 157, 0.4)";
 
-      portEl.innerHTML = `${data.assigned_external_port} <button class="btn-action" style="padding: 2px 8px; font-size: 0.7rem; margin-left: 8px; background: rgba(0,229,255,0.2); border-color: var(--accent-cyan); color: #fff;" onclick="navigator.clipboard.writeText('${data.assigned_external_port}'); showToast('Port Copied', 'Assigned P2P port ${data.assigned_external_port} copied to clipboard!', 'info')">📋 Copy</button>`;
+      const safeExtPort = parseInt(data.assigned_external_port, 10) || 0;
+      portEl.innerHTML = `${safeExtPort} <button class="btn-action" style="padding: 2px 8px; font-size: 0.7rem; margin-left: 8px; background: rgba(0,229,255,0.2); border-color: var(--accent-cyan); color: #fff;" data-port="${safeExtPort}" onclick="navigator.clipboard.writeText(this.dataset.port); showToast('Port Copied', 'Assigned P2P port ' + this.dataset.port + ' copied to clipboard!', 'info')">📋 Copy</button>`;
       inPortEl.textContent = `${data.internal_port} (Local Host)`;
       leaseEl.textContent = `Expires in ${data.seconds_remaining}s (RFC 6886 Auto-Renewing)`;
       leaseEl.style.color = "var(--accent-safe)";
@@ -2992,7 +3000,7 @@ function renderUpdaterUI(data) {
       statusPill.className = "badge badge-telemetry";
       statusPill.style.background = "rgba(0, 229, 255, 0.2)";
       statusPill.style.color = "var(--accent-cyan)";
-      statusPill.innerHTML = `🚀 New Version Available: v${latestVer}`;
+      statusPill.innerHTML = `🚀 New Version Available: v${escapeHtml(latestVer)}`;
     } else if (status === "error") {
       statusPill.className = "badge badge-blocked";
       statusPill.innerHTML = `❌ ${escapeHtml(data.error_message || "Update check failed")}`;

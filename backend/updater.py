@@ -574,21 +574,36 @@ class AutoUpdater:
         self.status = "applying"
         current_pid = os.getpid()
 
-        # Handle zip extraction if archive was downloaded
+        # Handle zip extraction safely (prevent Zip Slip & verify extracted executable)
         payload_file = self.staged_file_path
         if payload_file.endswith(".zip"):
+            extracted_dir = os.path.realpath(os.path.join(self.updates_dir, "extracted"))
+            if os.path.exists(extracted_dir):
+                shutil.rmtree(extracted_dir, ignore_errors=True)
+            os.makedirs(extracted_dir, exist_ok=True)
+            found_exe = None
             try:
                 with zipfile.ZipFile(payload_file, "r") as zf:
-                    extracted_dir = os.path.join(self.updates_dir, "extracted")
-                    os.makedirs(extracted_dir, exist_ok=True)
-                    zf.extractall(extracted_dir)
-                    for root, _, files in os.walk(extracted_dir):
-                        for f in files:
-                            if f.lower() == "trackercontrol-pc.exe":
-                                payload_file = os.path.join(root, f)
-                                break
+                    for info in zf.infolist():
+                        # Reject symlinks inside zip archives
+                        if ((info.external_attr >> 16) & 0o170000) == 0o120000:
+                            return {"success": False, "error": f"Security alert: symlink rejected in update archive ({info.filename})."}
+                        target_path = os.path.realpath(os.path.join(extracted_dir, info.filename))
+                        if os.path.commonpath([extracted_dir, target_path]) != extracted_dir:
+                            return {"success": False, "error": f"Security alert: path traversal rejected in update archive ({info.filename})."}
+                        zf.extract(info, extracted_dir)
+                for root, _, files in os.walk(extracted_dir):
+                    for f in files:
+                        if f.lower() == "trackercontrol-pc.exe":
+                            found_exe = os.path.join(root, f)
+                            break
+                    if found_exe:
+                        break
             except Exception as zip_err:
-                print(f"[AutoUpdater] Warning extracting zip update: {zip_err}")
+                return {"success": False, "error": f"Failed extracting update archive: {zip_err}"}
+            if not found_exe or not os.path.isfile(found_exe):
+                return {"success": False, "error": "Update archive did not contain TrackerControl-PC.exe."}
+            payload_file = found_exe
 
         # Determine target application executable path safely
         if getattr(sys, "frozen", False):
