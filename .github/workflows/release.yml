@@ -150,13 +150,18 @@ jobs:
           echo "==============================================================="
 
       - name: Create Release
-        uses: softprops/action-gh-release@v2
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          files: |
-            release-artifacts/**/*
-            release-artifacts/SHA256SUMS
-          name: "TrackerControl PC ${{ github.ref_name }} — Sovereign Edition"
-          draft: false
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mapfile -t ASSETS < <(find release-artifacts -type f | sort)
+          echo "Uploading ${#ASSETS[@]} release assets:"
+          printf '  - %s\n' "${ASSETS[@]}"
+          if gh release view "${{ github.ref_name }}" >/dev/null 2>&1; then
+            gh release upload "${{ github.ref_name }}" "${ASSETS[@]}" --clobber
+          else
+            gh release create "${{ github.ref_name }}" "${ASSETS[@]}" \
+              --title "TrackerControl PC ${{ github.ref_name }} — Sovereign Edition" \
+              --generate-notes
+          fi
           prerelease: false
           generate_release_notes: true
