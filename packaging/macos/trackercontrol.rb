@@ -1,5 +1,5 @@
 cask "trackercontrol" do
-  version "1.2.1"
+  version "1.2.2"
   sha256 :no_check
 
   url "https://github.com/mayankreseracher/PrivacyEnhancer/releases/download/v#{version}/TrackerControl-v#{version}-macOS-universal.tar.gz"

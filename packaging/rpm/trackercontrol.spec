@@ -1,5 +1,5 @@
 Name:           trackercontrol
-Version:        1.2.1
+Version:        1.2.2
 Release:        1%{?dist}
 Summary:        Sovereign Desktop Privacy Guard, Multi-Tunnel WireGuard & Orbot Tor Firewall
 License:        MIT

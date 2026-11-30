@@ -117,7 +117,7 @@ ALLOWED_ORIGIN_HOSTS = {
 
 FRONTEND_DIR = PlatformHelper.get_resource_path("frontend")
 
-app = FastAPI(title="TrackerControl PC", version="1.2.1")
+app = FastAPI(title="TrackerControl PC", version="1.2.2")
 
 # Enable CORS restricted to localhost & local dashboard for CSRF & RCE security
 app.add_middleware(
@@ -878,7 +878,7 @@ async def export_csv():
 async def get_updater_status():
     if hasattr(engine, "updater") and engine.updater:
         return engine.updater.get_status()
-    return {"status": "disabled", "current_version": "1.2.1"}
+    return {"status": "disabled", "current_version": "1.2.2"}
 
 @app.post("/api/updater/check")
 async def check_for_updates():
@@ -1036,7 +1036,7 @@ async def restore_dns_emergency():
 async def get_system_service_status():
     return {
         "status": "online",
-        "version": "1.2.1",
+        "version": "1.2.2",
         "persistent_background_mode": True,
         "shield_active": engine.shield_active,
         "protection_mode": engine.protection_mode,

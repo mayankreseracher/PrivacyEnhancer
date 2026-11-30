@@ -283,7 +283,7 @@ class DNSProxy:
                     headers={
                         "Content-Type": "application/dns-message",
                         "Accept": "application/dns-message",
-                        "User-Agent": "TrackerControl-PC-Privacy/1.2.1"
+                        "User-Agent": "TrackerControl-PC-Privacy/1.2.2"
                     },
                     method="POST"
                 )

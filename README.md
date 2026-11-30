@@ -9,8 +9,10 @@
 
 TrackerControl on Android popularized per-app tracker visibility and blocking using local VPN loopback. However, desktop computers are an even larger surveillance blindspot: desktop applications continue to leak telemetry, tracking SDKs, OS diagnostics, and ad-tech data without app-level visibility. TrackerControl PC bridges that gap by combining process attribution, DNS sinkholing, firewall enforcement, app discovery, and live network telemetry in one privacy-first desktop control plane.
 
-### Recent Fixes and Improvements (`v1.2.1`)
+### Recent Fixes and Improvements (`v1.2.2`)
 
+- **Authenticated Zero-Pickle Desktop IPC**: `DesktopIPCServer` uses bounded UTF-8 JSON framing over Win32 Named Pipes (with SDDL DACLs for `SYSTEM`, `Administrators`, and the active user SID) and `0600` Unix Domain Sockets with peer-UID checks and per-session HMAC secrets—eliminating `pickle` deserialization.
+- **Hardened Auto-Updater & UI Security**: Enforced ZIP path-traversal/symlink checks in `AutoUpdater`, sanitized CSV exports against formula injection, eliminated inline HTML-attribute JS interpolation in the dashboard, and fixed tray tab switching (`window.switchTab`).
 - **Pure Desktop Architecture (Zero Localhost)**: Native `pywebview` window renders `frontend/index.html` over `file://` and communicates in-memory via `DesktopBridge` (direct ASGI) with zero TCP/HTTP ports opened by default.
 - **GlassWire-Style Split Service & Tray Persistence**: Background service mode (`--service` / `--minimized`) runs DNS sinkhole, firewall enforcement, and WireGuard tunnels continuously in the background while serving on-demand desktop UI windows (`--ui-client`) over OS-native Win32 Named Pipes (`AF_PIPE`) or Unix Domain Sockets (`AF_UNIX`).
 - **Hardened Firewall Kill Switches & Encrypted DNS**: Windows (`netsh`) kill switch carves out configured VPN endpoints; Linux enforces VPN interface restriction before `ESTABLISHED,RELATED` and mandates IPv6 parity; macOS configures `pfctl` anchors; encrypted DoH/DoT DNS includes fail-closed leak protection.
@@ -44,16 +46,16 @@ Official pre-built desktop releases with bundled Python runtime, threat database
 
 | OS / Distribution | Package Type | Direct Download Link | Description |
 |---|---|---|---|
-| Windows 10 / 11 | Standalone Executable | [TrackerControl-PC.exe](https://github.com/mayankreseracher/PrivacyEnhancer/releases/tag/v1.2.1) | Single-file portable desktop app |
-| Windows 10 / 11 | Release ZIP | [TrackerControl-PC-Windows-x64.zip](https://github.com/mayankreseracher/PrivacyEnhancer/releases/tag/v1.2.1) | Portable ZIP bundle |
-| macOS (Apple Silicon & Intel) | Native Disk Image (.dmg) | [TrackerControl-v1.2.1-macOS.dmg](https://github.com/mayankreseracher/PrivacyEnhancer/releases/tag/v1.2.1) | Native desktop app image |
-| macOS (Apple Silicon & Intel) | App Bundle Archive | [TrackerControl-v1.2.1-macOS-universal.tar.gz](https://github.com/mayankreseracher/PrivacyEnhancer/releases/tag/v1.2.1) | Portable archive |
-| macOS (Apple Silicon & Intel) | Universal Release ZIP | [TrackerControl-v1.2.1-macOS-universal.zip](https://github.com/mayankreseracher/PrivacyEnhancer/releases/tag/v1.2.1) | ZIP release |
+| Windows 10 / 11 | Standalone Executable | [TrackerControl-PC.exe](https://github.com/mayankreseracher/PrivacyEnhancer/releases/tag/v1.2.2) | Single-file portable desktop app |
+| Windows 10 / 11 | Release ZIP | [TrackerControl-PC-Windows-x64.zip](https://github.com/mayankreseracher/PrivacyEnhancer/releases/tag/v1.2.2) | Portable ZIP bundle |
+| macOS (Apple Silicon & Intel) | Native Disk Image (.dmg) | [TrackerControl-v1.2.2-macOS.dmg](https://github.com/mayankreseracher/PrivacyEnhancer/releases/tag/v1.2.2) | Native desktop app image |
+| macOS (Apple Silicon & Intel) | App Bundle Archive | [TrackerControl-v1.2.2-macOS-universal.tar.gz](https://github.com/mayankreseracher/PrivacyEnhancer/releases/tag/v1.2.2) | Portable archive |
+| macOS (Apple Silicon & Intel) | Universal Release ZIP | [TrackerControl-v1.2.2-macOS-universal.zip](https://github.com/mayankreseracher/PrivacyEnhancer/releases/tag/v1.2.2) | ZIP release |
 | macOS (Homebrew) | Homebrew Cask | [`packaging/macos/trackercontrol.rb`](packaging/macos/trackercontrol.rb) | `brew install --cask trackercontrol.rb` |
-| Debian / Ubuntu / Mint | Native `.deb` | [trackercontrol_1.2.1_amd64.deb](https://github.com/mayankreseracher/PrivacyEnhancer/releases/tag/v1.2.1) | Debian package |
-| Fedora / RHEL / openSUSE | Native `.rpm` | [trackercontrol-1.2.1-1.x86_64.rpm](https://github.com/mayankreseracher/PrivacyEnhancer/releases/tag/v1.2.1) | RPM package |
-| Universal Linux | Standalone Binary | [trackercontrol-linux](https://github.com/mayankreseracher/PrivacyEnhancer/releases/tag/v1.2.1) | Native 64-bit ELF binary |
-| Universal Linux | Portable Tarball | [trackercontrol-v1.2.1-linux-x86_64.tar.gz](https://github.com/mayankreseracher/PrivacyEnhancer/releases/tag/v1.2.1) | Portable Linux bundle |
+| Debian / Ubuntu / Mint | Native `.deb` | [trackercontrol_1.2.2_amd64.deb](https://github.com/mayankreseracher/PrivacyEnhancer/releases/tag/v1.2.2) | Debian package |
+| Fedora / RHEL / openSUSE | Native `.rpm` | [trackercontrol-1.2.2-1.x86_64.rpm](https://github.com/mayankreseracher/PrivacyEnhancer/releases/tag/v1.2.2) | RPM package |
+| Universal Linux | Standalone Binary | [trackercontrol-linux](https://github.com/mayankreseracher/PrivacyEnhancer/releases/tag/v1.2.2) | Native 64-bit ELF binary |
+| Universal Linux | Portable Tarball | [trackercontrol-v1.2.2-linux-x86_64.tar.gz](https://github.com/mayankreseracher/PrivacyEnhancer/releases/tag/v1.2.2) | Portable Linux bundle |
 | Arch Linux / Manjaro | PKGBUILD | [`packaging/arch/PKGBUILD`](packaging/arch/PKGBUILD) | AUR / Arch build recipe |
 | Fedora / RHEL / openSUSE | RPM Spec | [`packaging/rpm/trackercontrol.spec`](packaging/rpm/trackercontrol.spec) | RPM packaging spec |
 
@@ -109,7 +111,7 @@ Official pre-built desktop releases with bundled Python runtime, threat database
 
 1. Portable Bundle Launch:
    ```bash
-   tar -xzf dist/macos/TrackerControl-v1.2.1-macOS-universal.tar.gz
+   tar -xzf dist/macos/TrackerControl-v1.2.2-macOS-universal.tar.gz
    chmod +x run_trackercontrol.sh
    ./run_trackercontrol.sh
    ```
@@ -129,22 +131,22 @@ Official pre-built desktop releases with bundled Python runtime, threat database
 
 #### 1. Debian / Ubuntu / Linux Mint / Pop!_OS (`.deb`)
 ```bash
-sudo dpkg -i dist/linux/trackercontrol_1.2.1_amd64.deb
+sudo dpkg -i dist/linux/trackercontrol_1.2.2_amd64.deb
 sudo trackercontrol
 ```
 
 #### 2. Fedora / RHEL / openSUSE / Rocky Linux (`.rpm`)
 ```bash
-sudo rpm -i dist/linux/trackercontrol-1.2.1-1.x86_64.rpm
+sudo rpm -i dist/linux/trackercontrol-1.2.2-1.x86_64.rpm
 # Or with dnf / zypper:
-sudo dnf install dist/linux/trackercontrol-1.2.1-1.x86_64.rpm
+sudo dnf install dist/linux/trackercontrol-1.2.2-1.x86_64.rpm
 sudo trackercontrol
 ```
 
 #### 3. Universal Standalone Tarball (Any Linux Distro)
 ```bash
-tar -xzf dist/linux/trackercontrol-v1.2.1-linux-x86_64.tar.gz
-cd trackercontrol-1.2.1
+tar -xzf dist/linux/trackercontrol-v1.2.2-linux-x86_64.tar.gz
+cd trackercontrol-1.2.2
 sudo ./install.sh
 ```
 
