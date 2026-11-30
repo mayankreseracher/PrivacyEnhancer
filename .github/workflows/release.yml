@@ -156,5 +156,3 @@ jobs:
           GITHUB_REF_NAME: ${{ github.ref_name }}
         run: |
           python3 packaging/publish_github_release.py release-artifacts
-          prerelease: false
-          generate_release_notes: true

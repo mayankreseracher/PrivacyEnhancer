@@ -62,7 +62,7 @@ def main():
                     release = r
                     break
 
-    # 2. Create release if not found
+    # 2. Create release as draft if not found (published atomically after uploads finish)
     if not release:
         print(f"[+] Creating GitHub Release for {tag}...")
         status, data = api_request(
@@ -72,7 +72,7 @@ def main():
             payload={
                 "tag_name": tag,
                 "name": f"TrackerControl PC {tag} — Sovereign Edition",
-                "draft": False,
+                "draft": True,
                 "prerelease": False,
                 "generate_release_notes": True,
             },
@@ -82,7 +82,7 @@ def main():
             sys.exit(1)
         release = data
     else:
-        print(f"[+] Updating existing GitHub Release id={release.get('id')} for {tag}...")
+        print(f"[+] Updating existing GitHub Release id={release.get('id')} (draft={release.get('draft')}) for {tag}...")
 
     upload_url_template = release["upload_url"]
     upload_base = upload_url_template.split("{")[0]
@@ -121,7 +121,23 @@ def main():
             print(f"[!] Failed to upload {fname} ({up_status}): {up_data}", file=sys.stderr)
             sys.exit(1)
 
-    print(f"[+] Successfully published release: {release.get('html_url')}")
+    # 5. Ensure release is published (draft=False) and metadata is up to date
+    pub_status, pub_data = api_request(
+        "PATCH",
+        f"{base_api}/releases/{release['id']}",
+        token,
+        payload={
+            "tag_name": tag,
+            "name": f"TrackerControl PC {tag} — Sovereign Edition",
+            "draft": False,
+            "prerelease": False,
+        },
+    )
+    if pub_status not in (200, 201):
+        print(f"[!] Failed to publish release ({pub_status}): {pub_data}", file=sys.stderr)
+        sys.exit(1)
+
+    print(f"[+] Successfully published release: {pub_data.get('html_url') or release.get('html_url')}")
 
 
 if __name__ == "__main__":
