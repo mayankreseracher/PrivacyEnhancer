@@ -72,22 +72,41 @@ class DesktopIPCServer:
         while self._running:
             try:
                 conn = self._listener.accept()
-                msg = conn.recv()
-                try:
-                    conn.send({"status": "acknowledged"})
-                except Exception:
-                    pass
-                conn.close()
-
-                if isinstance(msg, dict) and self.message_handler:
-                    try:
-                        self.message_handler(msg)
-                    except Exception as handler_err:
-                        print(f"[DesktopIPC] Error handling message: {handler_err}")
+                t = threading.Thread(
+                    target=self._handle_connection,
+                    args=(conn,),
+                    daemon=True,
+                    name="DesktopIPCConn"
+                )
+                t.start()
             except Exception:
                 if not self._running:
                     break
                 time.sleep(0.1)
+
+    def _handle_connection(self, conn):
+        try:
+            msg = conn.recv()
+            resp = {"status": "acknowledged"}
+            if isinstance(msg, dict) and self.message_handler:
+                try:
+                    handler_res = self.message_handler(msg)
+                    if isinstance(handler_res, dict):
+                        resp = handler_res
+                except Exception as handler_err:
+                    print(f"[DesktopIPC] Error handling message: {handler_err}")
+                    resp = {"status": "error", "error": str(handler_err)}
+            try:
+                conn.send(resp)
+            except Exception:
+                pass
+        except Exception:
+            pass
+        finally:
+            try:
+                conn.close()
+            except Exception:
+                pass
 
     def stop(self):
         self._running = False
@@ -107,26 +126,39 @@ class DesktopIPCServer:
                     pass
 
 
-def send_ipc_message(message: Dict[str, Any], timeout: float = 2.0) -> bool:
+def send_ipc_request(message: Dict[str, Any], timeout: float = 10.0) -> Optional[Dict[str, Any]]:
     """
-    Sends a command to the running TrackerControl primary instance via Named Pipe or Domain Socket.
-    Returns True if successfully delivered, False otherwise.
+    Sends a request to the running TrackerControl primary instance via Named Pipe or Domain Socket
+    and returns the parsed response dictionary, or None if unreachable.
     """
     addr = get_ipc_address()
     family = get_ipc_family()
 
     # Fast check for Unix socket existence
     if not IS_WINDOWS and not os.path.exists(addr):
-        return False
+        return None
 
+    client = None
     try:
         client = Client(addr, family)
         client.send(message)
-        try:
-            client.recv()
-        except Exception:
-            pass
-        client.close()
-        return True
+        if client.poll(timeout):
+            resp = client.recv()
+            return resp if isinstance(resp, dict) else {"status": "acknowledged", "data": resp}
+        return None
     except Exception:
-        return False
+        return None
+    finally:
+        if client is not None:
+            try:
+                client.close()
+            except Exception:
+                pass
+
+
+def send_ipc_message(message: Dict[str, Any], timeout: float = 2.0) -> bool:
+    """
+    Sends a command to the running TrackerControl primary instance via Named Pipe or Domain Socket.
+    Returns True if successfully delivered, False otherwise.
+    """
+    return send_ipc_request(message, timeout=timeout) is not None

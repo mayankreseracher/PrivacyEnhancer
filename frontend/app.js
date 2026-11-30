@@ -322,9 +322,84 @@ function startWsHeartbeat() {
   }, 4000);
 }
 
+// Unified Event Processor (shared by WebSockets and Native In-Memory Desktop IPC)
+window.handleEngineEvent = function(msg) {
+  if (!msg || !msg.type) return;
+  try {
+    if (msg.type === "PONG") {
+      wsLastMessageTime = Date.now();
+      ensureRadarStatusOnline();
+      return;
+    }
+    if (msg.type === "INIT_STATE") {
+      if (msg.data.stats) updateStats(msg.data.stats);
+      if (msg.data.recent_connections) {
+        state.connections = msg.data.recent_connections;
+        renderWaterfall();
+      }
+      if (msg.data.bandwidth_history && Array.isArray(msg.data.bandwidth_history)) {
+        state.bandwidthHistory = msg.data.bandwidth_history;
+        if (state.bandwidthHistory.length > 0) {
+          updateSpeedometers(state.bandwidthHistory[state.bandwidthHistory.length - 1]);
+        }
+      }
+      if (msg.data.recent_alerts && Array.isArray(msg.data.recent_alerts)) {
+        state.alerts = msg.data.recent_alerts;
+        state.unreadAlertsCount = state.alerts.length;
+        updateAlertsBadge();
+        renderAlertsFeed();
+      }
+      if (msg.data.shield_active !== undefined) {
+        const masterToggle = document.getElementById("masterShieldToggle");
+        if (masterToggle) masterToggle.checked = !!msg.data.shield_active;
+      }
+      if (msg.data.protection_mode) {
+        const modeSelect = document.getElementById("shieldModeSelect");
+        if (modeSelect) modeSelect.value = msg.data.protection_mode;
+      }
+      const sysSum = msg.data.system_summary || (msg.data.stats && msg.data.stats.system_summary);
+      const osVal = sysSum ? (sysSum.os || sysSum.os_type) : null;
+      if (osVal) {
+        const hostBadge = document.getElementById("hostOsBadge");
+        if (hostBadge) {
+          const os = osVal.toLowerCase();
+          const osIcons = { windows: "🪟 Windows", linux: "🐧 Linux", darwin: "🍎 macOS" };
+          hostBadge.textContent = osIcons[os] || `🖥️ ${osVal}`;
+        }
+      }
+      if (msg.data.updater) {
+        updateUpdaterState(msg.data.updater);
+      }
+    } else if (msg.type === "NEW_CONNECTION") {
+      handleNewConnection(msg.data);
+    } else if (msg.type === "BANDWIDTH_TICK") {
+      handleBandwidthTick(msg.data);
+    } else if (msg.type === "SECURITY_ALERT") {
+      handleSecurityAlert(msg.data);
+    } else if (msg.type === "UPDATE_AVAILABLE") {
+      handleUpdateAvailable(msg.data);
+    } else if (msg.type === "UPDATE_PROGRESS") {
+      handleUpdateProgress(msg.data);
+    } else if (msg.type === "UPDATE_READY") {
+      handleUpdateReady(msg.data);
+    } else if (msg.type === "UPDATE_STATUS") {
+      handleUpdateStatus(msg.data);
+    }
+  } catch (err) {
+    console.error("[EngineEvent] Error processing telemetry event:", err);
+  }
+};
+
+// Exposed for native in-memory Desktop Bridge event dispatch
+window.__onDesktopEvent = function(msg) {
+  wsLastMessageTime = Date.now();
+  ensureRadarStatusOnline();
+  window.handleEngineEvent(msg);
+};
+
 function initWebSocket() {
-  // If running in native desktop mode (Zero-localhost via PyWebView IPC), bypass TCP WebSocket
-  if (window.pywebview && window.pywebview.api) {
+  // If running in native desktop mode (Zero-localhost via PyWebView IPC), never open TCP WebSockets
+  if (isNativeDesktop || (window.pywebview && window.pywebview.api)) {
     console.log("[DesktopBridge] Zero-localhost native desktop mode active. WebSockets bypassed.");
     ensureRadarStatusOnline();
     return;
@@ -361,81 +436,6 @@ function initWebSocket() {
     } catch (e) {}
   };
 
-  // Unified Event Processor (shared by WebSockets and Native In-Memory Desktop IPC)
-  window.handleEngineEvent = function(msg) {
-    if (!msg || !msg.type) return;
-    try {
-      if (msg.type === "PONG") {
-        wsLastMessageTime = Date.now();
-        ensureRadarStatusOnline();
-        return;
-      }
-      if (msg.type === "INIT_STATE") {
-        if (msg.data.stats) updateStats(msg.data.stats);
-        if (msg.data.recent_connections) {
-          state.connections = msg.data.recent_connections;
-          renderWaterfall();
-        }
-        if (msg.data.bandwidth_history && Array.isArray(msg.data.bandwidth_history)) {
-          state.bandwidthHistory = msg.data.bandwidth_history;
-          if (state.bandwidthHistory.length > 0) {
-            updateSpeedometers(state.bandwidthHistory[state.bandwidthHistory.length - 1]);
-          }
-        }
-        if (msg.data.recent_alerts && Array.isArray(msg.data.recent_alerts)) {
-          state.alerts = msg.data.recent_alerts;
-          state.unreadAlertsCount = state.alerts.length;
-          updateAlertsBadge();
-          renderAlertsFeed();
-        }
-        if (msg.data.shield_active !== undefined) {
-          const masterToggle = document.getElementById("masterShieldToggle");
-          if (masterToggle) masterToggle.checked = !!msg.data.shield_active;
-        }
-        if (msg.data.protection_mode) {
-          const modeSelect = document.getElementById("shieldModeSelect");
-          if (modeSelect) modeSelect.value = msg.data.protection_mode;
-        }
-        const sysSum = msg.data.system_summary || (msg.data.stats && msg.data.stats.system_summary);
-        const osVal = sysSum ? (sysSum.os || sysSum.os_type) : null;
-        if (osVal) {
-          const hostBadge = document.getElementById("hostOsBadge");
-          if (hostBadge) {
-            const os = osVal.toLowerCase();
-            const osIcons = { windows: "🪟 Windows", linux: "🐧 Linux", darwin: "🍎 macOS" };
-            hostBadge.textContent = osIcons[os] || `🖥️ ${osVal}`;
-          }
-        }
-        if (msg.data.updater) {
-          updateUpdaterState(msg.data.updater);
-        }
-      } else if (msg.type === "NEW_CONNECTION") {
-        handleNewConnection(msg.data);
-      } else if (msg.type === "BANDWIDTH_TICK") {
-        handleBandwidthTick(msg.data);
-      } else if (msg.type === "SECURITY_ALERT") {
-        handleSecurityAlert(msg.data);
-      } else if (msg.type === "UPDATE_AVAILABLE") {
-        handleUpdateAvailable(msg.data);
-      } else if (msg.type === "UPDATE_PROGRESS") {
-        handleUpdateProgress(msg.data);
-      } else if (msg.type === "UPDATE_READY") {
-        handleUpdateReady(msg.data);
-      } else if (msg.type === "UPDATE_STATUS") {
-        handleUpdateStatus(msg.data);
-      }
-    } catch (err) {
-      console.error("[EngineEvent] Error processing telemetry event:", err);
-    }
-  };
-
-  // Exposed for native in-memory Desktop Bridge event dispatch
-  window.__onDesktopEvent = function(msg) {
-    wsLastMessageTime = Date.now();
-    ensureRadarStatusOnline();
-    window.handleEngineEvent(msg);
-  };
-
   state.ws.onmessage = (event) => {
     wsLastMessageTime = Date.now();
     ensureRadarStatusOnline();
@@ -468,8 +468,8 @@ function initWebSocket() {
 }
 
 function startFallbackPoller() {
-  // In native desktop mode, events are streamed in-process via DesktopBridge
-  if (window.pywebview && window.pywebview.api) {
+  // In native desktop mode, events are streamed in-process via DesktopBridge (zero localhost polling)
+  if (isNativeDesktop || (window.pywebview && window.pywebview.api)) {
     return;
   }
   if (window._fallbackPoller) return;
@@ -1488,10 +1488,12 @@ function escapeHtml(text) {
   return div.innerHTML;
 }
 
-document.addEventListener("DOMContentLoaded", () => {
+let _dashboardDataSynced = false;
+window.startDashboardDataSync = function() {
+  if (_dashboardDataSynced) return;
+  _dashboardDataSynced = true;
   bootstrapInitialState();
   initWebSocket();
-  initNetworkGraph();
   loadApps();
   renderSurveillanceMatrix();
   loadRules();
@@ -1499,6 +1501,13 @@ document.addEventListener("DOMContentLoaded", () => {
   loadVpnState();
   loadElevationStatus();
   loadAutostartStatus();
+};
+
+document.addEventListener("DOMContentLoaded", () => {
+  initNetworkGraph();
+  if (!isNativeDesktop || (window.pywebview && window.pywebview.api)) {
+    window.startDashboardDataSync();
+  }
 
   // Tab Switching
   document.querySelectorAll(".tab-btn").forEach(btn => {
@@ -3447,7 +3456,7 @@ window.addEventListener("pywebviewready", async () => {
   console.log("[DesktopBridge] Native PyWebView API ready. Zero-localhost in-memory IPC active.");
   ensureRadarStatusOnline();
   try {
-    if (window.pywebview.api.get_initial_state) {
+    if (window.pywebview && window.pywebview.api && window.pywebview.api.get_initial_state) {
       const initSnap = await window.pywebview.api.get_initial_state();
       if (initSnap && initSnap.stats && window.handleEngineEvent) {
         window.handleEngineEvent({ type: "INIT_STATE", data: initSnap });
@@ -3455,5 +3464,8 @@ window.addEventListener("pywebviewready", async () => {
     }
   } catch (e) {
     console.warn("[DesktopBridge] Could not load initial state snapshot:", e);
+  }
+  if (window.startDashboardDataSync) {
+    window.startDashboardDataSync();
   }
 });

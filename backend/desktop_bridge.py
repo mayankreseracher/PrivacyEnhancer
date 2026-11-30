@@ -9,8 +9,11 @@ import sys
 import os
 import asyncio
 import json
+import threading
+import time
+from collections import deque
 from urllib.parse import urlparse
-from typing import Dict, Any, Optional, Callable
+from typing import Dict, Any, Optional, Callable, List
 
 
 class DesktopBridge:
@@ -181,6 +184,126 @@ class DesktopBridge:
             return {"error": str(e)}
 
     # Native Windowing Controls for Custom Titlebar / UI
+    def minimize_window(self):
+        if self.window:
+            try:
+                self.window.minimize()
+            except Exception:
+                pass
+
+    def hide_window(self):
+        if self.window:
+            try:
+                self.window.hide()
+            except Exception:
+                pass
+
+    def show_window(self):
+        if self.window:
+            try:
+                self.window.show()
+                self.window.restore()
+            except Exception:
+                pass
+
+
+class IPCEventBuffer:
+    """
+    Thread-safe bounded ring buffer of engine telemetry events so a detached
+    --ui-client desktop window can stream live events over Named Pipe / UDS.
+    """
+    def __init__(self, maxlen: int = 300):
+        self._lock = threading.Lock()
+        self._seq = 0
+        self._events: deque = deque(maxlen=maxlen)
+
+    def push(self, message_dict: Dict[str, Any]):
+        with self._lock:
+            self._seq += 1
+            self._events.append((self._seq, message_dict))
+
+    def poll(self, since_seq: int = 0) -> Dict[str, Any]:
+        with self._lock:
+            items: List[Dict[str, Any]] = [
+                ev for seq, ev in self._events if seq > since_seq
+            ]
+            return {"seq": self._seq, "events": items}
+
+
+class RemoteDesktopBridge:
+    """
+    Exposed as window.pywebview.api when running in detached --ui-client mode.
+    Proxies all UI API calls and live telemetry over OS-native Named Pipe / Unix Domain Socket
+    to the privileged background TrackerControl service. Zero localhost ports.
+    """
+    def __init__(self):
+        self.window = None
+        self._running = False
+        self._poll_thread: Optional[threading.Thread] = None
+        self._last_seq = 0
+
+    def set_window(self, window):
+        self.window = window
+        self.start_event_pump()
+
+    def start_event_pump(self):
+        if self._running:
+            return
+        self._running = True
+        self._poll_thread = threading.Thread(
+            target=self._event_pump_loop,
+            daemon=True,
+            name="RemoteDesktopEventPump"
+        )
+        self._poll_thread.start()
+
+    def stop(self):
+        self._running = False
+
+    def _event_pump_loop(self):
+        from .desktop_ipc import send_ipc_request
+        while self._running:
+            try:
+                if self.window:
+                    resp = send_ipc_request(
+                        {"action": "poll_events", "since": self._last_seq},
+                        timeout=3.0
+                    )
+                    if resp and resp.get("status") == "ok":
+                        self._last_seq = resp.get("seq", self._last_seq)
+                        for ev in resp.get("events", []):
+                            try:
+                                payload = json.dumps(ev)
+                                js = f"if (window.__onDesktopEvent) {{ window.__onDesktopEvent({payload}); }}"
+                                self.window.evaluate_js(js)
+                            except Exception:
+                                pass
+            except Exception:
+                pass
+            time.sleep(0.35)
+
+    def call_api(self, method: str, path: str, body: Any = None) -> Dict[str, Any]:
+        from .desktop_ipc import send_ipc_request
+        resp = send_ipc_request({
+            "action": "api",
+            "method": method,
+            "path": path,
+            "body": body,
+        }, timeout=15.0)
+        if not resp:
+            return {
+                "status": 503,
+                "data": {"success": False, "error": "Background TrackerControl service is not responding over IPC."}
+            }
+        return resp
+
+    def get_initial_state(self) -> Dict[str, Any]:
+        from .desktop_ipc import send_ipc_request
+        resp = send_ipc_request({"action": "get_initial_state"}, timeout=5.0)
+        if resp and "state" in resp:
+            return resp["state"]
+        return resp or {"error": "Background service unreachable"}
+
     def minimize_window(self):
         if self.window:
             try:

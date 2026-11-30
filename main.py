@@ -10,6 +10,7 @@ import time
 import threading
 import atexit
 import signal
+from typing import Optional
 
 # Fix Windows console UTF-8 encoding
 if sys.platform == "win32":
@@ -18,8 +19,6 @@ if sys.platform == "win32":
         sys.stderr.reconfigure(encoding="utf-8")
     except Exception:
         pass
-
-import uvicorn
 
 # Ensure backend package can be imported
 sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
@@ -91,13 +90,28 @@ def release_single_instance_lock():
         except Exception:
             pass
 
-def wake_existing_instance():
+def _configure_webview_environment():
+    """
+    Ensures Edge WebView2 on Windows uses a dedicated, writable user data directory
+    inside PlatformHelper.get_data_dir() so elevated (Admin) and standard runs never fail
+    initializing the native desktop window.
+    """
+    if sys.platform == "win32":
+        try:
+            wv2_dir = os.path.join(PlatformHelper.get_data_dir(), "webview2_data")
+            os.makedirs(wv2_dir, exist_ok=True)
+            os.environ.setdefault("WEBVIEW2_USER_DATA_FOLDER", wv2_dir)
+        except Exception:
+            pass
+
+
+def wake_existing_instance() -> Optional[dict]:
     """Notifies already-running TrackerControl instance via local Named Pipe/Domain Socket IPC."""
     try:
-        from backend.desktop_ipc import send_ipc_message
-        return send_ipc_message({"action": "show"})
+        from backend.desktop_ipc import send_ipc_request
+        return send_ipc_request({"action": "show"}, timeout=3.0)
     except Exception:
-        return False
+        return None
 
 
 def check_elevation(auto_elevate: bool = True) -> bool:
@@ -305,32 +319,78 @@ def _start_engine_background(engine):
         time.sleep(0.05)
 
 
+def _spawn_ui_client(tab: Optional[str] = None):
+    """Launches a detached pure-desktop GUI client connected to the running service over Named Pipe/UDS."""
+    import subprocess
+    if getattr(sys, "frozen", False):
+        cmd = [sys.executable, "--ui-client"]
+    else:
+        cmd = [sys.executable, os.path.abspath(__file__), "--ui-client"]
+    if tab:
+        cmd.extend(["--tab", tab])
+    try:
+        kwargs = {}
+        if sys.platform == "win32":
+            kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+        subprocess.Popen(cmd, **kwargs)
+    except Exception as e:
+        print(f"[!] Failed to launch desktop UI client: {e}")
+
+
 def run_service_mode():
     """
     Continuous background service mode (GlassWire-Standard Architecture).
-    Runs DNS sinkhole, Firewall, and WireGuard tunnels without opening a GUI window.
-    Zero localhost HTTP server is started.
+    Runs DNS sinkhole, Firewall, and WireGuard tunnels without opening a GUI window,
+    while serving in-process ASGI and telemetry over OS-native Named Pipe / Unix Domain Socket
+    for on-demand desktop UI clients. Zero localhost HTTP server is started.
     """
-    from backend.server import engine
+    from backend.server import app, engine
     from backend.tray_service import TrayService
     from backend.desktop_ipc import DesktopIPCServer
+    from backend.desktop_bridge import DesktopBridge, IPCEventBuffer
 
     print("[+] Starting TrackerControl PC in Sovereign Background Service mode...")
 
     # Start engine in background thread
     _start_engine_background(engine)
 
+    # In-memory ASGI bridge + bounded event buffer for detached --ui-client windows
+    bridge = DesktopBridge(app, engine)
+    event_buffer = IPCEventBuffer(maxlen=300)
+    if hasattr(engine, "add_event_listener"):
+        engine.add_event_listener(event_buffer.push)
+
     def on_ipc_message(msg):
-        if msg.get("action") == "show":
+        action = msg.get("action")
+        if action == "api":
+            return bridge.call_api(
+                msg.get("method", "GET"),
+                msg.get("path", "/"),
+                msg.get("body")
+            )
+        elif action == "get_initial_state":
+            return {"status": "ok", "state": bridge.get_initial_state()}
+        elif action == "poll_events":
+            since = int(msg.get("since", 0) or 0)
+            res = event_buffer.poll(since)
+            res["status"] = "ok"
+            return res
+        elif action == "show":
             print("[+] IPC Wakeup received in service mode.")
-        elif msg.get("action") == "quit":
+            return {"status": "no_window"}
+        elif action == "quit":
             cleanup()
             sys.exit(0)
+        return {"status": "acknowledged"}
 
     ipc_server = DesktopIPCServer(on_ipc_message)
     ipc_server.start()
 
-    tray = TrayService(engine=engine, on_open_dashboard=lambda tab=None: None, on_quit=cleanup)
+    tray = TrayService(
+        engine=engine,
+        on_open_dashboard=lambda tab=None: _spawn_ui_client(tab),
+        on_quit=cleanup
+    )
     engine.set_tray(tray)
     tray.start()
 
@@ -348,6 +408,7 @@ def run_browser_mode(server_started: bool = False, existing_tray=None):
     Explicit fallback / command-line browser mode (only when --browser is passed).
     Starts uvicorn and opens dashboard in the web browser.
     """
+    import uvicorn
     import webbrowser
     from backend.server import app, engine
     from backend.tray_service import TrayService
@@ -451,6 +512,57 @@ def run_browser_mode(server_started: bool = False, existing_tray=None):
             cleanup()
 
 
+def _get_frontend_file_url() -> str:
+    frontend_html = os.path.abspath(PlatformHelper.get_resource_path(os.path.join("frontend", "index.html")))
+    return "file:///" + frontend_html.replace("\\", "/")
+
+
+def run_ui_client_mode(initial_tab: Optional[str] = None):
+    """
+    Detached Pure-Desktop UI Client (GlassWire-Standard Split Architecture).
+    Connects to the already-running background TrackerControl service via OS-native
+    Named Pipe / Unix Domain Socket using RemoteDesktopBridge. Zero localhost ports.
+    """
+    try:
+        import webview
+    except ImportError:
+        print("[!] pywebview is not installed. Cannot launch native desktop UI.")
+        return
+
+    _configure_webview_environment()
+    from backend.desktop_bridge import RemoteDesktopBridge
+
+    bridge = RemoteDesktopBridge()
+    file_url = _get_frontend_file_url()
+
+    window = webview.create_window(
+        'TrackerControl PC — Sovereign Edition',
+        url=file_url,
+        js_api=bridge,
+        width=1400,
+        height=900,
+        min_size=(1024, 700),
+        confirm_close=False,
+        text_select=True
+    )
+    bridge.set_window(window)
+
+    def on_loaded():
+        if initial_tab:
+            try:
+                window.evaluate_js(f"if (window.switchTab) window.switchTab('{initial_tab}');")
+            except Exception:
+                pass
+
+    window.events.loaded += on_loaded
+
+    print("[+] Launching Detached Native Desktop UI (file:// protocol, Named Pipe/UDS IPC, Zero-localhost)...")
+    try:
+        webview.start(http_server=False, debug=False)
+    finally:
+        bridge.stop()
+
+
 def run_native_window():
     """
     Native desktop application mode using pywebview (GlassWire-Standard Architecture).
@@ -463,9 +575,12 @@ def run_native_window():
     try:
         import webview
     except ImportError:
-        print("[!] pywebview is not installed. Falling back to browser mode.")
-        run_browser_mode(server_started=False)
+        print("[!] pywebview is not installed. Running in pure background service mode (Zero-localhost).")
+        print("[!] Install pywebview>=5.0 for the native desktop window, or pass --browser explicitly.")
+        run_service_mode()
         return
+
+    _configure_webview_environment()
 
     from backend.server import app, engine
     from backend.desktop_bridge import DesktopBridge
@@ -508,8 +623,11 @@ def run_native_window():
         action = msg.get("action")
         if action == "show":
             open_dashboard(msg.get("tab"))
+            return {"status": "shown"}
         elif action == "quit":
             quit_app()
+            return {"status": "quitting"}
+        return {"status": "acknowledged"}
 
     ipc_server = DesktopIPCServer(on_ipc_message)
     ipc_server.start()
@@ -524,8 +642,7 @@ def run_native_window():
     tray.start()
 
     # 5. Build canonical local file URL for frontend/index.html (file://)
-    frontend_html = os.path.abspath(os.path.join(os.path.dirname(__file__), "frontend", "index.html"))
-    file_url = "file:///" + frontend_html.replace("\\", "/")
+    file_url = _get_frontend_file_url()
 
     try:
         # Create native desktop window with in-process JS API bridge
@@ -566,8 +683,17 @@ def run_native_window():
         while not _cleaned_up and not force_quit:
             time.sleep(1)
     except Exception as e:
-        print(f"[!] pywebview encountered error ({e}). Falling back to browser mode.")
-        run_browser_mode(server_started=False, existing_tray=tray)
+        print(f"[!] Native desktop GUI encountered error ({e}).")
+        print("[+] Keeping Sovereign Background Service & System Tray active (Zero-localhost; pass --browser if web UI is needed).")
+        try:
+            tray.notify("TrackerControl Background Guard", "GUI unavailable; privacy protection remains active in system tray.")
+        except Exception:
+            pass
+        try:
+            while not _cleaned_up and not force_quit:
+                time.sleep(1)
+        except (KeyboardInterrupt, SystemExit):
+            cleanup()
 
 
 def main():
@@ -598,12 +724,25 @@ def main():
             _cleaned_up = True
             sys.exit(1)
 
+    # 0. Detached Pure-Desktop UI Client mode (connects over Named Pipe / UDS to running service)
+    if "--ui-client" in sys.argv:
+        tab = None
+        for i, arg in enumerate(sys.argv):
+            if arg == "--tab" and i + 1 < len(sys.argv):
+                tab = sys.argv[i + 1]
+        run_ui_client_mode(initial_tab=tab)
+        return
+
     # 1. Single-Instance Check (Pure Desktop Application Architecture)
     if not any(arg in sys.argv for arg in ("--allow-multiple", "--headless", "--restore-dns", "--repair-dns", "--reset-dns")):
         if not acquire_single_instance_lock():
             print("[*] TrackerControl PC is already running in background.")
-            print("[*] Restoring and focusing existing desktop window...")
-            wake_existing_instance()
+            resp = wake_existing_instance()
+            if resp and resp.get("status") == "no_window":
+                print("[*] Background service active; launching Pure-Desktop UI window...")
+                run_ui_client_mode()
+            else:
+                print("[*] Restoring and focusing existing desktop window...")
             sys.exit(0)
 
     # 2. Admin Elevation Check at the very start of main()
