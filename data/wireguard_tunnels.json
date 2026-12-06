@@ -1,1 +1,15 @@
-{}
+{
+  "sys-protonvpn": {
+    "id": "sys-protonvpn",
+    "name": "ProtonVPN (System Active)",
+    "tunnel_type": "proton",
+    "country": "Netherlands",
+    "flag": "\ud83c\uddf3\ud83c\uddf1",
+    "endpoint": "Live VPN Interface",
+    "address": "10.2.0.2",
+    "status": "Connected",
+    "interface_name": "ProtonVPN",
+    "created_at": 1796561513.56212,
+    "assigned_apps": []
+  }
+}

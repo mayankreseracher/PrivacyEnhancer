@@ -21,7 +21,7 @@ from typing import Dict, Any, List, Optional, Tuple, Callable
 
 from .platform_helper import IS_WINDOWS, IS_LINUX, IS_MACOS, PlatformHelper
 
-CURRENT_VERSION = "1.2.2"
+CURRENT_VERSION = "1.2.3"
 GITHUB_REPO = "mayankreseracher/PrivacyEnhancer"
 RELEASES_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 ALL_RELEASES_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases"
@@ -559,6 +559,12 @@ class AutoUpdater:
         if not self.verified_sha256:
             return {"success": False, "error": "Integrity check failed: Update was not cryptographically verified against SHA256SUMS."}
 
+        # Validate staged_file_path resides inside updates_dir (prevent path escape)
+        real_updates = os.path.realpath(self.updates_dir)
+        real_staged = os.path.realpath(self.staged_file_path)
+        if os.path.commonpath([real_updates, real_staged]) != real_updates:
+            return {"success": False, "error": "Security alert: Staged update path escapes updates directory."}
+
         # Anti-TOCTOU: Re-compute SHA-256 before actual execution
         current_hash = self._compute_file_sha256(self.staged_file_path)
         if current_hash != self.verified_sha256:
@@ -619,6 +625,9 @@ class AutoUpdater:
 
         # 1. Windows Self-Replacement via detached batch script
         if IS_WINDOWS:
+            for p_chk in (payload_file, target_exe):
+                if any(ch in p_chk for ch in ('"', '\r', '\n', '&', '|', '<', '>', '^', '%')):
+                    return {"success": False, "error": "Security alert: Invalid characters in update target path."}
             script_path = os.path.join(self.updates_dir, "apply_update.bat")
             bat_script = f"""@echo off
 chcp 65001 >nul

@@ -679,10 +679,10 @@ function renderAlertsFeed() {
       </div>
       <div class="alert-right-actions">
         ${isNewApp ? `
-          <button class="btn-action" onclick="setAppPolicy('${escapeHtml(pName)}', 'block_trackers'); showToast('Shield Armed', 'Shield armed for ${escapeHtml(pName)}! Trackers will be dropped.', 'shield')">
+          <button class="btn-action" data-app="${escapeHtml(pName)}" onclick="setAppPolicy(this.dataset.app, 'block_trackers'); showToast('Shield Armed', 'Shield armed for ' + this.dataset.app + '! Trackers will be dropped.', 'shield')">
             🛡️ Shield Trackers
           </button>
-          <button class="btn-action btn-danger" onclick="setAppPolicy('${escapeHtml(pName)}', 'block_all'); showToast('Firewalled', '${escapeHtml(pName)} outbound network access firewalled.', 'error')">
+          <button class="btn-action btn-danger" data-app="${escapeHtml(pName)}" onclick="setAppPolicy(this.dataset.app, 'block_all'); showToast('Firewalled', this.dataset.app + ' outbound network access firewalled.', 'error')">
             🛑 Block All
           </button>
         ` : `
@@ -1503,6 +1503,26 @@ window.startDashboardDataSync = function() {
   loadAutostartStatus();
 };
 
+window.exportTelemetryCsv = async function() {
+  try {
+    const res = await fetch(`${API_BASE}/api/export/csv`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const csvText = await res.text();
+    const blob = new Blob([csvText], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "trackercontrol_export.csv";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    showToast("Export Complete", "Telemetry log exported to trackercontrol_export.csv.", "success");
+  } catch (err) {
+    showToast("Export Error", "Failed to export CSV: " + err.message, "error");
+  }
+};
+
 window.switchTab = function(tabName) {
   if (!tabName || typeof tabName !== "string") return;
   const btns = document.querySelectorAll(".tab-btn");
@@ -2200,7 +2220,7 @@ function renderProtonServers() {
         </div>
       </div>
 
-      <button class="btn-action" style="width: 100%; padding: 8px; font-weight: 700;" onclick="deployProtonServer('${s.id}', '${s.name}')">
+      <button class="btn-action" style="width: 100%; padding: 8px; font-weight: 700;" data-server-id="${escapeHtml(s.id)}" data-server-name="${escapeHtml(s.name)}" onclick="deployProtonServer(this.dataset.serverId, this.dataset.serverName)">
         ⚡ Deploy WireGuard Tunnel
       </button>
     `;
@@ -2368,9 +2388,7 @@ function renderAppRoutingMatrix() {
       statusBadge = `<span class="badge" style="background: rgba(255,75,75,0.15); color: #ff6b6b; border: 1px solid rgba(255,75,75,0.3);">
         🚫 Excluded from VPN (Bypass)
       </span>`;
-      const encProc = encodeURIComponent(app.process_name || "");
-      const encExe = encodeURIComponent(app.exe_path || "");
-      launchBtn = `<button class="btn-action" style="padding: 3px 8px; font-size: 0.72rem; margin-top: 4px; display: inline-flex; align-items: center; gap: 4px; background: rgba(255,75,75,0.15); border-color: rgba(255,75,75,0.3);" onclick="launchAppWithVpn(decodeURIComponent('${encProc}'), decodeURIComponent('${encExe}'), 'exclude')">
+      launchBtn = `<button class="btn-action" style="padding: 3px 8px; font-size: 0.72rem; margin-top: 4px; display: inline-flex; align-items: center; gap: 4px; background: rgba(255,75,75,0.15); border-color: rgba(255,75,75,0.3);" data-proc="${escapeHtml(app.process_name || '')}" data-exe="${escapeHtml(app.exe_path || '')}" onclick="launchAppWithVpn(this.dataset.proc, this.dataset.exe, 'exclude')">
         <span>🌐</span> Launch Direct (No VPN)
       </button>`;
     } else if (boundTid && boundTid !== "direct") {
@@ -2379,10 +2397,7 @@ function renderAppRoutingMatrix() {
       statusBadge = `<span class="badge badge-allowed" style="background: rgba(0,255,157,0.15); color: #00ff9d; border: 1px solid rgba(0,255,157,0.3);">
         ${flag} Routed: ${escapeHtml(tname)}
       </span>`;
-      const encProc = encodeURIComponent(app.process_name || "");
-      const encExe = encodeURIComponent(app.exe_path || "");
-      const encTid = encodeURIComponent(boundTid || "");
-      launchBtn = `<button class="btn-action" style="padding: 3px 8px; font-size: 0.72rem; margin-top: 4px; display: inline-flex; align-items: center; gap: 4px;" onclick="launchAppWithVpn(decodeURIComponent('${encProc}'), decodeURIComponent('${encExe}'), decodeURIComponent('${encTid}'))">
+      launchBtn = `<button class="btn-action" style="padding: 3px 8px; font-size: 0.72rem; margin-top: 4px; display: inline-flex; align-items: center; gap: 4px;" data-proc="${escapeHtml(app.process_name || '')}" data-exe="${escapeHtml(app.exe_path || '')}" data-tid="${escapeHtml(boundTid || '')}" onclick="launchAppWithVpn(this.dataset.proc, this.dataset.exe, this.dataset.tid)">
         <span>🚀</span> Launch via VPN
       </button>`;
     }

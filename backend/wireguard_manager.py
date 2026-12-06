@@ -7,6 +7,7 @@ across Windows and all Linux distributions (Debian, Ubuntu, Fedora, Arch, Alpine
 
 import json
 import os
+import re
 import time
 import shutil
 import subprocess
@@ -235,25 +236,50 @@ class WireGuardManager:
         conf_content: Optional[str] = None
     ) -> Dict[str, Any]:
         """Creates and stores a new WireGuard tunnel profile."""
-        clean_name = name.lower()[:6].replace(' ', '').replace('-', '')
+        clean_name = re.sub(r"[^a-z0-9]", "", (name or "").lower())[:6] or "wg"
         tunnel_id = f"tc{int(time.time()) % 100000}_{clean_name}"[:14] # Guaranteed <= 15 chars for Linux iface
-        conf_path = os.path.join(CONFIGS_DIR, f"{tunnel_id}.conf")
+        conf_path = os.path.realpath(os.path.join(CONFIGS_DIR, f"{tunnel_id}.conf"))
+        configs_root = os.path.realpath(CONFIGS_DIR)
+        if os.path.commonpath([configs_root, conf_path]) != configs_root:
+            raise ValueError("Invalid tunnel configuration path")
+
+        def _single_line(val: str, field: str) -> str:
+            s = (val or "").strip()
+            if "\n" in s or "\r" in s:
+                raise ValueError(f"Invalid newline in WireGuard {field}")
+            return s
 
         if not conf_content:
             conf_content = f"""[Interface]
-PrivateKey = {private_key}
-Address = {address}
-DNS = {dns}
+PrivateKey = {_single_line(private_key, 'PrivateKey')}
+Address = {_single_line(address, 'Address')}
+DNS = {_single_line(dns, 'DNS')}
 
 [Peer]
-PublicKey = {public_key}
+PublicKey = {_single_line(public_key, 'PublicKey')}
 AllowedIPs = 0.0.0.0/0, ::/0
-Endpoint = {endpoint}
+Endpoint = {_single_line(endpoint, 'Endpoint')}
 PersistentKeepalive = 25
 """
+        else:
+            # Strip wg-quick command-execution hooks (PostUp/PreUp/PostDown/PreDown) from imported configs
+            safe_lines = []
+            for ln in conf_content.splitlines():
+                key = ln.split("=", 1)[0].strip().lower()
+                if key in ("preup", "postup", "predown", "postdown", "saveconfig"):
+                    continue
+                safe_lines.append(ln)
+            conf_content = "\n".join(safe_lines) + "\n"
 
-        with open(conf_path, "w", encoding="utf-8") as f:
-            f.write(conf_content)
+        old_umask = None
+        if not IS_WINDOWS:
+            old_umask = os.umask(0o077)
+        try:
+            with open(conf_path, "w", encoding="utf-8") as f:
+                f.write(conf_content)
+        finally:
+            if old_umask is not None:
+                os.umask(old_umask)
         vault.protect_file_permissions(conf_path)
 
         tunnel_record = {
@@ -454,10 +480,13 @@ PersistentKeepalive = 25
     def _remove_linux_split_rule(self, process_name: str):
         if not IS_LINUX:
             return
+        safe_proc = re.sub(r"[^A-Za-z0-9._-]", "", os.path.basename(process_name or ""))[:32]
+        if not safe_proc:
+            return
         try:
             res = subprocess.run(["iptables", "-t", "mangle", "-S", "OUTPUT"], capture_output=True, text=True)
             for line in res.stdout.splitlines():
-                if f"TC_Split_{process_name}" in line:
+                if f"TC_Split_{safe_proc}" in line:
                     rule_spec = line.replace("-A OUTPUT ", "").strip().split()
                     subprocess.run(["iptables", "-t", "mangle", "-D", "OUTPUT"] + rule_spec, capture_output=True)
         except Exception:
@@ -467,21 +496,27 @@ PersistentKeepalive = 25
         """Routes excluded app packets via Linux main table (bypassing VPN routing)."""
         if not IS_LINUX:
             return
-        mark = 0x200 + (abs(hash(process_name)) % 200)
+        safe_proc = re.sub(r"[^A-Za-z0-9._-]", "", os.path.basename(process_name or ""))[:32]
+        if not safe_proc:
+            return
+        mark = 0x200 + (abs(hash(safe_proc)) % 200)
         table_id = 254 # Main clearnet routing table
         try:
             subprocess.run(["ip", "rule", "add", "fwmark", str(mark), "table", str(table_id), "priority", "100"], capture_output=True)
-            subprocess.run(["iptables", "-t", "mangle", "-A", "OUTPUT", "-m", "owner", "--cmd-owner", process_name, "-m", "comment", "--comment", f"TC_Exclude_{process_name}", "-j", "MARK", "--set-mark", str(mark)], capture_output=True)
+            subprocess.run(["iptables", "-t", "mangle", "-A", "OUTPUT", "-m", "owner", "--cmd-owner", safe_proc, "-m", "comment", "--comment", f"TC_Exclude_{safe_proc}", "-j", "MARK", "--set-mark", str(mark)], capture_output=True)
         except Exception:
             pass
 
     def _remove_linux_exclude_rule(self, process_name: str):
         if not IS_LINUX:
             return
+        safe_proc = re.sub(r"[^A-Za-z0-9._-]", "", os.path.basename(process_name or ""))[:32]
+        if not safe_proc:
+            return
         try:
             res = subprocess.run(["iptables", "-t", "mangle", "-S", "OUTPUT"], capture_output=True, text=True)
             for line in res.stdout.splitlines():
-                if f"TC_Exclude_{process_name}" in line:
+                if f"TC_Exclude_{safe_proc}" in line:
                     rule_spec = line.replace("-A OUTPUT ", "").strip().split()
                     subprocess.run(["iptables", "-t", "mangle", "-D", "OUTPUT"] + rule_spec, capture_output=True)
         except Exception:

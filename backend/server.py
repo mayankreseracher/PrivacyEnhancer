@@ -117,7 +117,7 @@ ALLOWED_ORIGIN_HOSTS = {
 
 FRONTEND_DIR = PlatformHelper.get_resource_path("frontend")
 
-app = FastAPI(title="TrackerControl PC", version="1.2.2")
+app = FastAPI(title="TrackerControl PC", version="1.2.3")
 
 # Enable CORS restricted to localhost & local dashboard for CSRF & RCE security
 app.add_middleware(
@@ -630,11 +630,15 @@ async def launch_app_with_vpn(payload: LaunchAppVpnRequest):
                 exe_path = sa.get("exe_path")
                 break
 
-    if not exe_path or not os.path.exists(exe_path):
+    if not exe_path or not os.path.isfile(exe_path):
         return {"success": False, "error": f"Executable not found on system for '{payload.process_name}'"}
 
-    # Security Guard: Block direct launch of dangerous system interpreters & script hosts
-    base_bin = os.path.basename(exe_path).lower()
+    real_exe = os.path.realpath(exe_path)
+    if not os.path.isfile(real_exe):
+        return {"success": False, "error": f"Resolved executable is not a regular file for '{payload.process_name}'"}
+
+    # Security Guard: Block direct launch of dangerous system interpreters & script hosts (even via symlinks)
+    base_bin = os.path.basename(real_exe).lower()
     disallowed_bins = {"cmd.exe", "powershell.exe", "pwsh.exe", "cscript.exe", "wscript.exe", "mshta.exe", "rundll32.exe", "bash", "sh", "zsh"}
     if base_bin in disallowed_bins:
         return {"success": False, "error": f"Launching shell interpreter '{base_bin}' via proxy is disallowed for security"}
@@ -642,7 +646,7 @@ async def launch_app_with_vpn(payload: LaunchAppVpnRequest):
     tunnel_info = engine.wireguard.tunnels.get(tunnel_id) if tunnel_id in engine.wireguard.tunnels else None
     proxy_url = tunnel_info.get("proxy_url") if tunnel_info else ("socks5://127.0.0.1:9050" if tunnel_id == "orbot" else None)
 
-    cmd = [exe_path]
+    cmd = [real_exe]
     env = os.environ.copy()
     if tunnel_id in ("exclude", "bypass"):
         cmd.append("--no-proxy-server")
@@ -746,16 +750,19 @@ class CreatePortForwardRequest(BaseModel):
 
 @app.post("/api/vpn/port-forwarding")
 async def create_port_forward_rule(payload: CreatePortForwardRequest):
-    rule = engine.port_forwarder.add_rule(
-        name=payload.name,
-        listen_port=payload.listen_port,
-        target_host=payload.target_host,
-        target_port=payload.target_port,
-        protocol=payload.protocol or "TCP",
-        tunnel_id=payload.tunnel_id or "all",
-        tunnel_name=payload.tunnel_name or "All Interfaces",
-        auto_start=payload.auto_start if payload.auto_start is not None else True
-    )
+    try:
+        rule = engine.port_forwarder.add_rule(
+            name=payload.name,
+            listen_port=payload.listen_port,
+            target_host=payload.target_host,
+            target_port=payload.target_port,
+            protocol=payload.protocol or "TCP",
+            tunnel_id=payload.tunnel_id or "all",
+            tunnel_name=payload.tunnel_name or "All Interfaces",
+            auto_start=payload.auto_start if payload.auto_start is not None else True
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     if payload.auto_start:
         await engine.port_forwarder.start_rule(rule["id"])
     return {"success": True, "rule": rule}
@@ -878,7 +885,7 @@ async def export_csv():
 async def get_updater_status():
     if hasattr(engine, "updater") and engine.updater:
         return engine.updater.get_status()
-    return {"status": "disabled", "current_version": "1.2.2"}
+    return {"status": "disabled", "current_version": "1.2.3"}
 
 @app.post("/api/updater/check")
 async def check_for_updates():
@@ -1036,7 +1043,7 @@ async def restore_dns_emergency():
 async def get_system_service_status():
     return {
         "status": "online",
-        "version": "1.2.2",
+        "version": "1.2.3",
         "persistent_background_mode": True,
         "shield_active": engine.shield_active,
         "protection_mode": engine.protection_mode,

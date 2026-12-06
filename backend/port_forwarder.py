@@ -8,9 +8,11 @@ Provides:
 """
 
 import asyncio
+import ipaddress
 import json
 import os
 import random
+import re
 import shutil
 import socket
 import struct
@@ -404,14 +406,28 @@ class PortForwarder:
         tunnel_name: str = "All Interfaces",
         auto_start: bool = True
     ) -> Dict[str, Any]:
-        rule_id = f"fwd-{listen_port}-{target_port}-{protocol.lower()}"
+        listen_port = int(listen_port)
+        target_port = int(target_port)
+        if not (1 <= listen_port <= 65535) or not (1 <= target_port <= 65535):
+            raise ValueError("Ports must be between 1 and 65535")
+        clean_host = (target_host or "").strip()
+        try:
+            ipaddress.ip_address(clean_host)
+        except ValueError:
+            if not re.fullmatch(r"[A-Za-z0-9.-]{1,253}", clean_host) or clean_host.startswith("-"):
+                raise ValueError("Invalid target_host")
+        clean_proto = (protocol or "TCP").upper()
+        if clean_proto not in ("TCP", "UDP", "BOTH"):
+            clean_proto = "TCP"
+
+        rule_id = f"fwd-{listen_port}-{target_port}-{clean_proto.lower()}"
         rule = {
             "id": rule_id,
             "name": name,
             "listen_port": listen_port,
-            "target_host": target_host,
+            "target_host": clean_host,
             "target_port": target_port,
-            "protocol": protocol.upper(),
+            "protocol": clean_proto,
             "tunnel_id": tunnel_id or "all",
             "tunnel_name": tunnel_name or "All Interfaces",
             "status": "Active" if auto_start else "Disabled",
@@ -482,7 +498,7 @@ class PortForwarder:
                 await asyncio.gather(pipe(client_reader, target_writer, True), pipe(target_reader, client_writer, False))
 
             try:
-                tcp_server = await asyncio.start_server(handle_client, "0.0.0.0", listen_port)
+                tcp_server = await asyncio.start_server(handle_client, "127.0.0.1", listen_port)
                 server_handles["tcp_server"] = tcp_server
             except Exception as e:
                 rule["status"] = "Error"
@@ -494,7 +510,7 @@ class PortForwarder:
             try:
                 transport, udp_proto = await loop.create_datagram_endpoint(
                     lambda: UDPForwarderProtocol(target_host, target_port, on_traffic_callback=record_traffic_udp),
-                    local_addr=("0.0.0.0", listen_port)
+                    local_addr=("127.0.0.1", listen_port)
                 )
                 server_handles["udp_proto"] = udp_proto
                 server_handles["udp_transport"] = transport
@@ -510,23 +526,31 @@ class PortForwarder:
         rule["status"] = "Active"
         self.save_rules()
 
-        # 3. Optional OS-Level Hardware Acceleration
-        if IS_WINDOWS and protocol in ("TCP", "BOTH"):
+        # 3. Optional OS-Level Hardware Acceleration (only for validated IP literals)
+        is_valid_ip = False
+        try:
+            ipaddress.ip_address(target_host)
+            is_valid_ip = True
+        except ValueError:
+            is_valid_ip = False
+
+        if is_valid_ip and IS_WINDOWS and protocol in ("TCP", "BOTH"):
             try:
                 subprocess.run(
                     ["netsh", "interface", "portproxy", "add", "v4tov4",
-                     f"listenport={listen_port}", f"connectaddress={target_host}", f"connectport={target_port}"],
+                     "listenaddress=127.0.0.1", f"listenport={listen_port}",
+                     f"connectaddress={target_host}", f"connectport={target_port}"],
                     capture_output=True,
                     creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
                 )
             except Exception:
                 pass
-        elif IS_LINUX and shutil.which("iptables"):
+        elif is_valid_ip and IS_LINUX and shutil.which("iptables"):
             for proto_tag in (["tcp"] if protocol == "TCP" else ["udp"] if protocol == "UDP" else ["tcp", "udp"]):
                 try:
                     subprocess.run([
                         "iptables", "-t", "nat", "-A", "PREROUTING", "-p", proto_tag,
-                        "--dport", str(listen_port), "-j", "DNAT", "--to-destination", f"{target_host}:{target_port}"
+                        "-d", "127.0.0.1", "--dport", str(listen_port), "-j", "DNAT", "--to-destination", f"{target_host}:{target_port}"
                     ], capture_output=True)
                 except Exception:
                     pass
@@ -567,7 +591,8 @@ class PortForwarder:
             if IS_WINDOWS and protocol in ("TCP", "BOTH"):
                 try:
                     subprocess.run(
-                        ["netsh", "interface", "portproxy", "delete", "v4tov4", f"listenport={listen_port}"],
+                        ["netsh", "interface", "portproxy", "delete", "v4tov4",
+                         "listenaddress=127.0.0.1", f"listenport={listen_port}"],
                         capture_output=True,
                         creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
                     )
@@ -578,7 +603,7 @@ class PortForwarder:
                     try:
                         subprocess.run([
                             "iptables", "-t", "nat", "-D", "PREROUTING", "-p", proto_tag,
-                            "--dport", str(listen_port), "-j", "DNAT", "--to-destination", f"{target_host}:{target_port}"
+                            "-d", "127.0.0.1", "--dport", str(listen_port), "-j", "DNAT", "--to-destination", f"{target_host}:{target_port}"
                         ], capture_output=True)
                     except Exception:
                         pass
